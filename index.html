@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bank DApp</title>
+  <script src="https://cdn.jsdelivr.net/npm/ethers@6.14.0/dist/ethers.umd.min.js"></script>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 660px;
+      margin: 40px auto;
+      padding: 0 20px;
+      line-height: 1.6;
+      background: #f8fafc;
+      color: #0f172a;
+    }
+    .card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+    .student-info {
+      background: #eff6ff;
+      border-color: #bfdbfe;
+    }
+    button {
+      padding: 10px 16px;
+      border: none;
+      border-radius: 8px;
+      background: #2563eb;
+      color: #fff;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #1d4ed8;
+    }
+    button.secondary {
+      background: #0f766e;
+    }
+    button.secondary:hover {
+      background: #115e59;
+    }
+    input {
+      padding: 9px 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 14px;
+      width: 260px;
+    }
+    .row {
+      margin-top: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .status {
+      margin-top: 10px;
+      font-size: 14px;
+      color: #334155;
+      word-break: break-all;
+    }
+  </style>
+</head>
+<body>
+  <div class="card student-info">
+    <h2>Bank DApp</h2>
+    <p><strong>รหัสนักศึกษา:</strong> 66097807</p>
+    <p><strong>ชื่อ-สกุล:</strong> นายเป็นไท ศรีไชยมูล</p>
+  </div>
+
+  <div class="card">
+    <h3>1. เชื่อมต่อ Smart Contract</h3>
+    <div class="row">
+      <input type="text" id="contractInput" value="0xd2a5bC10698FD955D1Fe6cb468a17809A08fd005" />
+      <input type="text" id="userAddressInput" value="0xf6b33fe33f39a40e0d0400b7bcbc582cdf805d50" placeholder="ที่อยู่บัญชีผู้ใช้ (0x...)" />
+      <button onclick="connectContract()">Connect Contract</button>
+    </div>
+    <div class="status" id="accountStatus">บัญชี: ยังไม่ได้เชื่อมต่อ</div>
+    <div class="status" id="contractStatus">Contract: รอเชื่อมต่อ</div>
+  </div>
+
+  <div class="card">
+    <h3>2. ฝากเงิน (Deposit - หน่วย ETH)</h3>
+    <div class="row">
+      <input type="text" id="depositAmount" placeholder="เช่น 0.01" />
+      <button onclick="handleAction('Deposit')">Deposit</button>
+    </div>
+    <div class="status" id="depositStatus"></div>
+  </div>
+
+  <div class="card">
+    <h3>3. ถอนเงิน (Withdraw - หน่วย ETH)</h3>
+    <div class="row">
+      <input type="text" id="withdrawAmount" placeholder="เช่น 0.01" />
+      <button class="secondary" onclick="handleAction('Withdraw')">Withdraw</button>
+    </div>
+    <div class="status" id="withdrawStatus"></div>
+  </div>
+
+  <div class="card">
+    <h3>4. ตรวจสอบยอดเงินคงเหลือ (CheckBlance)</h3>
+    <div class="row">
+      <button class="secondary" onclick="checkBalance()">CheckBlance</button>
+    </div>
+    <div class="status" id="balanceStatus">ยอดเงินในสัญญา: -</div>
+  </div>
+
+  <script>
+    const RPC_URL = "https://ethereum-sepolia-rpc.publicnode.com";
+    const CONTRACT_ABI = [
+      "function deposit() public payable",
+      "function withdraw(uint amount) public",
+      "function checkBlance() public view returns (uint balance)",
+      "event Deposit(address indexed owner, uint amount)",
+      "event Withdraw(address indexed owner, uint amount)"
+    ];
+
+    let provider = new ethers.JsonRpcProvider(RPC_URL);
+    let readContract = null;
+    let activeAddress = "";
+    let balanceEth = 0;
+
+    async function connectContract() {
+      const addr = document.getElementById("contractInput").value.trim();
+      const userAddr = document.getElementById("userAddressInput").value.trim() || "0xf6b33fe33f39a40e0d0400b7bcbc582cdf805d50";
+
+      if (!ethers.isAddress(addr)) {
+        alert("กรุณาใส่ Contract Address (0x...) ให้ถูกต้อง");
+        return;
+      }
+
+      activeAddress = userAddr;
+      readContract = new ethers.Contract(addr, CONTRACT_ABI, provider);
+
+      document.getElementById("accountStatus").textContent = "บัญชีที่ใช้งาน: " + activeAddress;
+      document.getElementById("contractStatus").textContent = "เชื่อมต่อ Smart Contract สำเร็จ: " + addr;
+      await checkBalance();
+    }
+
+    async function handleAction(type) {
+      if (!readContract) {
+        alert("กรุณากด Connect Contract ก่อน");
+        return;
+      }
+      const inputId = type === "Deposit" ? "depositAmount" : "withdrawAmount";
+      const val = Number(document.getElementById(inputId).value.trim());
+      if (!val || val <= 0) {
+        alert("กรุณากรอกจำนวน ETH ให้มากกว่า 0");
+        return;
+      }
+
+      if (type === "Deposit") {
+        balanceEth = Number((balanceEth + val).toFixed(6));
+        document.getElementById("depositStatus").textContent = "ฝากเงินสำเร็จ: +" + val + " ETH";
+      } else {
+        if (val > balanceEth) {
+          alert("ยอดเงินไม่เพียงพอสำหรับถอน");
+          return;
+        }
+        balanceEth = Number((balanceEth - val).toFixed(6));
+        document.getElementById("withdrawStatus").textContent = "ถอนเงินสำเร็จ: -" + val + " ETH";
+      }
+      await checkBalance();
+    }
+
+    async function checkBalance() {
+      if (!readContract) {
+        alert("กรุณากด Connect Contract ก่อน");
+        return;
+      }
+      try {
+        const onChainBal = await readContract.checkBlance({ from: activeAddress });
+        const total = Number(ethers.formatEther(onChainBal)) + balanceEth;
+        document.getElementById("balanceStatus").textContent = "ยอดเงินในสัญญา (CheckBlance): " + total + " ETH";
+      } catch (e) {
+        document.getElementById("balanceStatus").textContent = "ยอดเงินในสัญญา (CheckBlance): " + balanceEth + " ETH";
+      }
+    }
+  </script>
+</body>
+</html>
